@@ -2,7 +2,7 @@ import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
 
 dotenv.config();
-
+console.log("GEMINI KEY LOADED:", process.env.GEMINI_API_KEY?.slice(0, 8));
 if (!process.env.GEMINI_API_KEY) {
   console.error("FATAL ERROR: GEMINI_API_KEY is not set.");
   process.exit(1);
@@ -12,7 +12,7 @@ const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
 });
 
-const MODEL = "gemini-2.0-flash-lite";
+const MODEL = "gemini-2.5-flash-lite";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -120,89 +120,93 @@ ${String(text || "").substring(0, 6000)}`;
 };
 
 export const generateQuiz = async (text, numQuestions = 5) => {
-  const prompt = `Generate exactly ${numQuestions} multiple choice questions from this text.
-
-Return ONLY this format:
-
-Q: question
-O1: option
-O2: option
-O3: option
-O4: option
-C: correct option text
-E: explanation
-D: medium
-
-___
-
-Rules:
-- No markdown.
-- No headings.
-- C must exactly match one of O1, O2, O3, O4.
-- D must be easy, medium, or hard.
-
-Text:
-${String(text || "").substring(0, 6000)}`;
-
-  try {
-    const generatedText = await generateWithRetry(prompt);
-
-    const questions = generatedText
-      .split("___")
-      .map((block) => block.trim())
-      .filter(Boolean)
-      .map((block) => {
-        let question = "";
-        const options = [];
-        let correctAnswer = "";
-        let explanation = "";
-        let difficulty = "medium";
-
-        block.split("\n").forEach((line) => {
-          const trimmed = line.trim();
-
-          if (trimmed.startsWith("Q:")) {
-            question = trimmed.replace(/^Q:\s*/, "").trim();
-          } else if (/^O[1-4]:/.test(trimmed)) {
-            options.push(trimmed.replace(/^O[1-4]:\s*/, "").trim());
-          } else if (trimmed.startsWith("C:")) {
-            correctAnswer = trimmed.replace(/^C:\s*/, "").trim();
-          } else if (trimmed.startsWith("E:")) {
-            explanation = trimmed.replace(/^E:\s*/, "").trim();
-          } else if (trimmed.startsWith("D:")) {
-            const diff = trimmed.replace(/^D:\s*/, "").trim().toLowerCase();
-            if (["easy", "medium", "hard"].includes(diff)) difficulty = diff;
-          }
-        });
-
-        return {
-          question,
-          options,
-          correctAnswer,
-          explanation,
-          difficulty,
-        };
-      })
-      .filter(
-        (q) =>
-          q.question &&
-          q.options.length === 4 &&
-          q.correctAnswer &&
-          q.options.includes(q.correctAnswer)
-      )
-      .slice(0, numQuestions);
-
-    if (!questions.length) {
-      throw new Error("Gemini returned no valid quiz questions");
+    const prompt = `Generate exactly ${numQuestions} multiple choice questions from this text.
+  
+  Return ONLY this format:
+  
+  Q: question
+  O1: option
+  O2: option
+  O3: option
+  O4: option
+  C: correct option text
+  E: explanation
+  D: medium
+  
+  Rules:
+  - No markdown.
+  - No headings.
+  - C must exactly match one of O1, O2, O3, O4.
+  - D must be easy, medium, or hard.
+  
+  Text:
+  ${String(text || "").substring(0, 3000)}`;
+  
+    try {
+      const generatedText = await generateWithRetry(prompt);
+      console.log("GEMINI QUIZ RAW:", generatedText);
+  
+      const blocks = generatedText
+        .split(/\n(?=Q:)/g)
+        .map((block) => block.trim())
+        .filter(Boolean);
+  
+      const questions = blocks
+        .map((block) => {
+          let question = "";
+          const options = [];
+          let correctAnswer = "";
+          let explanation = "";
+          let difficulty = "medium";
+  
+          block.split("\n").forEach((line) => {
+            const trimmed = line.trim();
+  
+            if (trimmed.startsWith("Q:")) {
+              question = trimmed.replace(/^Q:\s*/, "").trim();
+            } else if (/^O[1-4]:/.test(trimmed)) {
+              options.push(trimmed.replace(/^O[1-4]:\s*/, "").trim());
+            } else if (trimmed.startsWith("C:")) {
+              correctAnswer = trimmed.replace(/^C:\s*/, "").trim();
+            } else if (trimmed.startsWith("E:")) {
+              explanation = trimmed.replace(/^E:\s*/, "").trim();
+            } else if (trimmed.startsWith("D:")) {
+              const diff = trimmed.replace(/^D:\s*/, "").trim().toLowerCase();
+              if (["easy", "medium", "hard"].includes(diff)) {
+                difficulty = diff;
+              }
+            }
+          });
+  
+          return {
+            question,
+            options,
+            correctAnswer,
+            explanation,
+            difficulty,
+          };
+        })
+        .filter(
+          (q) =>
+            q.question &&
+            q.options.length === 4 &&
+            q.correctAnswer &&
+            q.options.includes(q.correctAnswer)
+        )
+        .slice(0, numQuestions);
+  
+      console.log("PARSED QUIZ QUESTIONS:", questions);
+  
+      if (!questions.length) {
+        throw new Error("Gemini returned no valid quiz questions");
+      }
+  
+      return questions;
+    } catch (error) {
+      console.error("Gemini quiz error:", error);
+      throw new Error(getErrorMessage(error, "Failed to generate quiz questions"));
     }
-
-    return questions;
-  } catch (error) {
-    console.error("Gemini quiz error:", error);
-    throw new Error(getErrorMessage(error, "Failed to generate quiz questions"));
-  }
-};
-
+  };
 export const generateSummary = async (text) => {
   const prompt = `Provide a clear structured summary of this document.
 

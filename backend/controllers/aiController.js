@@ -101,10 +101,15 @@ export const generateQuiz = async (req, res, next) => {
         });
       }
   
+      console.log("GENERATING QUIZ FOR DOCUMENT:", document.title);
+      console.log("TEXT LENGTH:", document.extractedText?.length || 0);
+  
       const questions = await geminiService.generateQuiz(
         document.extractedText,
         parseInt(numQuestions)
       );
+  
+      console.log("QUIZ QUESTIONS GENERATED:", questions);
   
       if (!questions || questions.length === 0) {
         return res.status(500).json({
@@ -130,11 +135,11 @@ export const generateQuiz = async (req, res, next) => {
         message: "Quiz generated successfully",
       });
     } catch (error) {
+      console.error("GENERATE QUIZ ERROR:", error);
       next(error);
     }
   };
 
-  
 export const generateSummary = async (req, res, next) => {
   try {
     const userId = getUserId(req);

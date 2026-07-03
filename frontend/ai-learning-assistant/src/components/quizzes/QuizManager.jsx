@@ -58,10 +58,18 @@ const QuizManager = ({ documentId }) => {
         setGenerating(true);
 
         try {
-            await aiService.generateQuiz(documentId, {
+            console.log("GENERATE QUIZ CLICKED:", {
+                documentId,
+                numQuestions,
+                quizTitle,
+            });
+
+            const response = await aiService.generateQuiz(documentId, {
                 numQuestions,
                 title: quizTitle,
             });
+
+            console.log("GENERATE QUIZ RESPONSE:", response);
 
             toast.success("Quiz generated successfully!");
             setIsGenerateModalOpen(false);
@@ -69,7 +77,8 @@ const QuizManager = ({ documentId }) => {
             setNumQuestions(5);
             await fetchQuizzes();
         } catch (error) {
-            toast.error(error.message || "Failed to generate quiz.");
+            console.error("GENERATE QUIZ ERROR:", error);
+            toast.error(error.error || error.message || "Failed to generate quiz.");
         } finally {
             setGenerating(false);
         }
@@ -92,6 +101,7 @@ const QuizManager = ({ documentId }) => {
             setSelectedQuiz(null);
             await fetchQuizzes();
         } catch (error) {
+            console.error(error);
             toast.error("Failed to delete quiz.");
         } finally {
             setDeleting(false);
@@ -129,6 +139,7 @@ const QuizManager = ({ documentId }) => {
                             <QuizCard quiz={quiz} />
 
                             <button
+                                type="button"
                                 onClick={() => handleDeleteRequest(quiz)}
                                 className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50"
                                 title="Delete quiz"
@@ -161,6 +172,7 @@ const QuizManager = ({ documentId }) => {
                     </div>
 
                     <button
+                        type="button"
                         onClick={() => setIsGenerateModalOpen(true)}
                         className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50"
                     >
@@ -174,7 +186,9 @@ const QuizManager = ({ documentId }) => {
 
             <Modal
                 isOpen={isGenerateModalOpen}
-                onClose={() => setIsGenerateModalOpen(false)}
+                onClose={() => {
+                    if (!generating) setIsGenerateModalOpen(false);
+                }}
                 title="Generate Quiz"
             >
                 <form onSubmit={handleGenerateQuiz} className="space-y-5">
@@ -188,6 +202,7 @@ const QuizManager = ({ documentId }) => {
                             onChange={(e) => setQuizTitle(e.target.value)}
                             placeholder="e.g. TypeScript Basics Quiz"
                             className="w-full rounded-xl border border-slate-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            disabled={generating}
                         />
                     </div>
 
@@ -202,6 +217,7 @@ const QuizManager = ({ documentId }) => {
                             value={numQuestions}
                             onChange={(e) => setNumQuestions(Number(e.target.value))}
                             className="w-full rounded-xl border border-slate-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            disabled={generating}
                         />
                     </div>
 
@@ -209,7 +225,8 @@ const QuizManager = ({ documentId }) => {
                         <button
                             type="button"
                             onClick={() => setIsGenerateModalOpen(false)}
-                            className="px-4 py-2 rounded-xl border border-slate-200 text-sm"
+                            disabled={generating}
+                            className="px-4 py-2 rounded-xl border border-slate-200 text-sm disabled:opacity-50"
                         >
                             Cancel
                         </button>
@@ -236,6 +253,7 @@ const QuizManager = ({ documentId }) => {
 
                 <div className="flex justify-end gap-3">
                     <button
+                        type="button"
                         onClick={() => setIsDeleteModalOpen(false)}
                         className="px-4 py-2 rounded-xl border border-slate-200 text-sm"
                     >
@@ -243,6 +261,7 @@ const QuizManager = ({ documentId }) => {
                     </button>
 
                     <button
+                        type="button"
                         onClick={handleConfirmDelete}
                         disabled={deleting}
                         className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm disabled:opacity-50"

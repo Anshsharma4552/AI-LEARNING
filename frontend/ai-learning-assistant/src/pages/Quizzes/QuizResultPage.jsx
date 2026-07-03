@@ -10,16 +10,17 @@ const QuizResultPage = () => {
   const { quizId } = useParams();
   const navigate = useNavigate();
 
-  const [result, setResult] = useState(null);
+  const [quiz, setQuiz] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const fetchResult = async () => {
     try {
       setLoading(true);
       const response = await quizService.getQuizResults(quizId);
-      setResult(response?.data);
+      const quizData = response?.data?.data || response?.data || response;
+      setQuiz(quizData);
     } catch (error) {
-      toast.error(error.message || "Failed to fetch quiz results.");
+      toast.error(error.message || error.error || "Failed to fetch quiz results.");
     } finally {
       setLoading(false);
     }
@@ -37,7 +38,7 @@ const QuizResultPage = () => {
     );
   }
 
-  if (!result) {
+  if (!quiz) {
     return (
       <div className="p-8">
         <p className="text-slate-600">Result not found.</p>
@@ -45,15 +46,15 @@ const QuizResultPage = () => {
     );
   }
 
-  const questions = result.questions || [];
-  const userAnswers = result.userAnswers || [];
-  const score = result.score || 0;
-  const total = result.totalQuestions || questions.length || 0;
+  const questions = quiz.questions || [];
+  const userAnswers = quiz.userAnswers || [];
+  const score = quiz.score || 0;
+  const total = quiz.totalQuestions || questions.length || 0;
   const percentage = total > 0 ? Math.round((score / total) * 100) : 0;
 
   return (
     <div className="min-h-screen bg-slate-50 p-6">
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-5xl mx-auto">
         <button
           onClick={() => navigate(-1)}
           className="flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900 mb-6"
@@ -63,76 +64,85 @@ const QuizResultPage = () => {
         </button>
 
         <div className="bg-white rounded-3xl border border-slate-200 shadow-xl p-8">
-          <div className="text-center mb-8">
+          <div className="text-center mb-10">
             <div className="w-16 h-16 rounded-2xl bg-emerald-100 flex items-center justify-center mx-auto mb-4">
               <Trophy className="w-8 h-8 text-emerald-600" />
             </div>
 
             <h1 className="text-2xl font-bold text-slate-900">
-              {result.title || "Quiz Result"}
+              {quiz.title || "Quiz Result"}
             </h1>
 
-            <p className="text-lg font-semibold text-emerald-600 mt-2">
+            <p className="text-2xl font-bold text-emerald-600 mt-3">
               {score} / {total} correct
             </p>
 
-            <p className="text-sm text-slate-500">{percentage}% score</p>
+            <p className="text-slate-500">{percentage}% score</p>
           </div>
 
-          <div className="space-y-5">
+          <div className="space-y-6">
             {questions.map((question, index) => {
-              const userAnswer =
-                typeof userAnswers[index] === "string"
-                  ? userAnswers[index]
-                  : userAnswers[index]?.answer;
+              const answerObj = userAnswers.find(
+                (ans) => ans.questionIndex === index
+              );
 
-              const correctAnswer = question.correctAnswer;
-              const isCorrect = userAnswer === correctAnswer;
+              const selectedAnswer = answerObj?.selectedAnswer;
+              const isCorrect = answerObj?.isCorrect === true;
 
               return (
                 <div
                   key={question._id || index}
-                  className="p-5 rounded-2xl border border-slate-200 bg-slate-50"
+                  className={`p-6 rounded-2xl border ${
+                    isCorrect
+                      ? "border-emerald-200 bg-emerald-50"
+                      : "border-red-200 bg-red-50"
+                  }`}
                 >
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-4">
                     {isCorrect ? (
-                      <CheckCircle className="w-5 h-5 text-emerald-600 mt-1" />
+                      <CheckCircle className="w-6 h-6 text-emerald-600 mt-1" />
                     ) : (
-                      <XCircle className="w-5 h-5 text-red-600 mt-1" />
+                      <XCircle className="w-6 h-6 text-red-600 mt-1" />
                     )}
 
                     <div className="flex-1">
-                      <h3 className="font-semibold text-slate-900">
+                      <h3 className="text-lg font-semibold text-slate-900">
                         {index + 1}. {question.question}
                       </h3>
 
-                      <p className="text-sm mt-3">
-                        <span className="font-medium text-slate-700">
+                      <p className="mt-4 text-sm">
+                        <span className="font-semibold text-slate-700">
                           Your answer:{" "}
                         </span>
                         <span
                           className={
-                            isCorrect ? "text-emerald-600" : "text-red-600"
+                            isCorrect ? "text-emerald-700" : "text-red-700"
                           }
                         >
-                          {userAnswer || "Not answered"}
+                          {selectedAnswer || "Not answered"}
                         </span>
                       </p>
 
-                      <p className="text-sm mt-1">
-                        <span className="font-medium text-slate-700">
-                          Correct answer:{" "}
-                        </span>
-                        <span className="text-emerald-600">
-                          {correctAnswer}
-                        </span>
-                      </p>
+                      {!isCorrect && (
+                        <>
+                          <p className="mt-2 text-sm">
+                            <span className="font-semibold text-slate-700">
+                              Correct answer:{" "}
+                            </span>
+                            <span className="text-emerald-700">
+                              {question.correctAnswer}
+                            </span>
+                          </p>
 
-                      {question.explanation && (
-                        <p className="text-sm text-slate-600 mt-3">
-                          <span className="font-medium">Explanation: </span>
-                          {question.explanation}
-                        </p>
+                          {question.explanation && (
+                            <p className="mt-3 text-sm text-slate-700 leading-relaxed">
+                              <span className="font-semibold">
+                                Explanation:{" "}
+                              </span>
+                              {question.explanation}
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>

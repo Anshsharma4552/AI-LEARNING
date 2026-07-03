@@ -1,6 +1,7 @@
 import axiosInstance from "../utils/axiosinstance";
 import { API_PATHS } from "../utils/apiPath";
 
+// Get all quizzes for a document
 const getQuizzesForDocument = async (documentId) => {
     try {
         const response = await axiosInstance.get(
@@ -9,10 +10,15 @@ const getQuizzesForDocument = async (documentId) => {
 
         return response.data;
     } catch (error) {
-        throw error.response?.data || { message: "Failed to fetch quizzes" };
+        throw (
+            error.response?.data || {
+                message: "Failed to fetch quizzes",
+            }
+        );
     }
 };
 
+// Get single quiz
 const getQuizById = async (quizId) => {
     try {
         const response = await axiosInstance.get(
@@ -21,23 +27,35 @@ const getQuizById = async (quizId) => {
 
         return response.data;
     } catch (error) {
-        throw error.response?.data || { message: "Failed to fetch quiz" };
+        throw (
+            error.response?.data || {
+                message: "Failed to fetch quiz",
+            }
+        );
     }
 };
 
-const submitQuiz = async (quizId, answers) => {
+// Submit quiz
+const submitQuiz = async (quizId, userAnswers) => {
     try {
         const response = await axiosInstance.post(
             API_PATHS.QUIZZES.SUBMIT_QUIZ(quizId),
-            { answers }
+            {
+                userAnswers,
+            }
         );
 
         return response.data;
     } catch (error) {
-        throw error.response?.data || { message: "Failed to submit quiz" };
+        throw (
+            error.response?.data || {
+                message: "Failed to submit quiz",
+            }
+        );
     }
 };
 
+// Get quiz result
 const getQuizResults = async (quizId) => {
     try {
         const response = await axiosInstance.get(
@@ -54,6 +72,7 @@ const getQuizResults = async (quizId) => {
     }
 };
 
+// Delete quiz
 const deleteQuiz = async (quizId) => {
     try {
         const response = await axiosInstance.delete(
