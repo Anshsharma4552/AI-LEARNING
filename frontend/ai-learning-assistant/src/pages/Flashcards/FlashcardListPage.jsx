@@ -4,7 +4,7 @@ import moment from "moment";
 import toast from "react-hot-toast";
 
 import flashcardService from "../../service/flashcardService";
-import Spinner from "../../components/common/spinner";
+import Spinner from "../../components/common/Spinner";
 
 const FlashcardListPage = () => {
   const [sets, setSets] = useState([]);

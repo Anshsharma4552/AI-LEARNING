@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle, XCircle, Trophy } from "lucide-react";
 import toast from "react-hot-toast";
 
 import quizService from "../../service/quizService";
-import Spinner from "../../components/common/spinner";
+import Spinner from "../../components/common/Spinner";
 
 const QuizResultPage = () => {
   const { quizId } = useParams();

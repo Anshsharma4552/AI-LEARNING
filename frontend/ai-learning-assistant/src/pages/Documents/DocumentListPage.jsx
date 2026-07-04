@@ -3,7 +3,7 @@ import { Plus, Upload, Trash2, FileText, X } from "lucide-react";
 import toast from "react-hot-toast";
 
 import documentService from "../../service/documentService";
-import Spinner from "../../components/common/spinner";
+import Spinner from "../../components/common/Spinner";
 import Button from '../../components/common/Button';
 import { useEffect } from "react";
 import DocumentCard from '../../components/documents/DocumentCard';

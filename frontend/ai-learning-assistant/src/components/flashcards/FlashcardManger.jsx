@@ -12,7 +12,7 @@ import moment from "moment";
 
 import flashcardService from "../../service/flashcardService.js";
 import aiService from "../../service/aiService.js";
-import Spinner from "../common/spinner.jsx";
+import Spinner from "../common/Spinner.jsx";
 import Modal from "../common/Modal.jsx";
 import Flashcard from "./Flashcard.jsx";
 

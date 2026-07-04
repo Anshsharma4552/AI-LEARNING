@@ -4,7 +4,7 @@ import { useParams } from 'react-router-dom';
 
 import aiService from '../../service/aiService';
 import { useAuth } from '../../context/AuthContext';
-import Spinner from '../common/spinner';
+import Spinner from '../common/Spinner';
 import MarkdownRenderer from '../common/MarkdownRenderer';
 
 const ChatInterface = () => {

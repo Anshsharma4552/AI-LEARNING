@@ -5,7 +5,7 @@ import moment from "moment";
 
 import quizService from "../../service/quizService";
 import aiService from "../../service/aiService";
-import Spinner from "../common/spinner.jsx";
+import Spinner from "../common/Spinner.jsx";
 import Modal from "../common/Modal.jsx";
 import QuizCard from "./QuizCard.jsx";
 
