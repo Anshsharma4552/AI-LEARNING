@@ -32,6 +32,15 @@ const allowedOrigins = [
   "http://127.0.0.1:5175"
 ];
 
+if (process.env.FRONTEND_URL) {
+  allowedOrigins.push(process.env.FRONTEND_URL);
+  // Also push URL variations (without trailing slash) just in case
+  const cleanUrl = process.env.FRONTEND_URL.replace(/\/$/, "");
+  if (!allowedOrigins.includes(cleanUrl)) {
+    allowedOrigins.push(cleanUrl);
+  }
+}
+
 app.use(
   cors({
     origin: (origin, callback) => {
