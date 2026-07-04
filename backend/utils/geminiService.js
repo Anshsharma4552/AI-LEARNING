@@ -60,65 +60,71 @@ const generateWithRetry = async (prompt, retries = 3) => {
 };
 
 export const generateFlashcards = async (text, count = 10) => {
-  const prompt = `Generate exactly ${count} educational flashcards from this text.
-
-Return ONLY this format:
-
-Q: question
-A: answer
-D: easy
-
-___
-
-Rules:
-- No markdown.
-- No headings.
-- D must be easy, medium, or hard.
-
-Text:
-${String(text || "").substring(0, 6000)}`;
-
-  try {
-    const generatedText = await generateWithRetry(prompt);
-
-    const cards = generatedText
-      .split("___")
-      .map((block) => block.trim())
-      .filter(Boolean)
-      .map((block) => {
-        let question = "";
-        let answer = "";
-        let difficulty = "medium";
-
-        block.split("\n").forEach((line) => {
-          const trimmed = line.trim();
-
-          if (trimmed.startsWith("Q:")) {
-            question = trimmed.replace(/^Q:\s*/, "").trim();
-          } else if (trimmed.startsWith("A:")) {
-            answer = trimmed.replace(/^A:\s*/, "").trim();
-          } else if (trimmed.startsWith("D:")) {
-            const diff = trimmed.replace(/^D:\s*/, "").trim().toLowerCase();
-            if (["easy", "medium", "hard"].includes(diff)) difficulty = diff;
-          }
-        });
-
-        return { question, answer, difficulty };
-      })
-      .filter((card) => card.question && card.answer)
-      .slice(0, count);
-
-    if (!cards.length) {
-      throw new Error("Gemini returned no valid flashcards");
+    const prompt = `Generate exactly ${count} educational flashcards from this text.
+  
+  Return ONLY this format for every flashcard:
+  
+  Q: question
+  A: answer
+  D: medium
+  
+  Rules:
+  - No markdown.
+  - No headings.
+  - Every flashcard must start with Q:
+  - D must be easy, medium, or hard.
+  
+  Text:
+  ${String(text || "").substring(0, 5000)}`;
+  
+    try {
+      const generatedText = await generateWithRetry(prompt);
+      console.log("GEMINI FLASHCARD RAW:", generatedText);
+  
+      const blocks = generatedText
+        .split(/\n(?=Q:)/g)
+        .map((block) => block.trim())
+        .filter(Boolean);
+  
+      const cards = blocks
+        .map((block) => {
+          let question = "";
+          let answer = "";
+          let difficulty = "medium";
+  
+          block.split("\n").forEach((line) => {
+            const trimmed = line.trim();
+  
+            if (trimmed.startsWith("Q:")) {
+              question = trimmed.replace(/^Q:\s*/, "").trim();
+            } else if (trimmed.startsWith("A:")) {
+              answer = trimmed.replace(/^A:\s*/, "").trim();
+            } else if (trimmed.startsWith("D:")) {
+              const diff = trimmed.replace(/^D:\s*/, "").trim().toLowerCase();
+  
+              if (["easy", "medium", "hard"].includes(diff)) {
+                difficulty = diff;
+              }
+            }
+          });
+  
+          return { question, answer, difficulty };
+        })
+        .filter((card) => card.question && card.answer)
+        .slice(0, count);
+  
+      console.log("PARSED FLASHCARDS:", cards);
+  
+      if (!cards.length) {
+        throw new Error("Gemini returned no valid flashcards");
+      }
+  
+      return cards;
+    } catch (error) {
+      console.error("Gemini flashcard error:", error);
+      throw new Error(getErrorMessage(error, "Failed to generate flashcards"));
     }
-
-    return cards;
-  } catch (error) {
-    console.error("Gemini flashcard error:", error);
-    throw new Error(getErrorMessage(error, "Failed to generate flashcards"));
-  }
-};
-
+  };
 export const generateQuiz = async (text, numQuestions = 5) => {
     const prompt = `Generate exactly ${numQuestions} multiple choice questions from this text.
   
