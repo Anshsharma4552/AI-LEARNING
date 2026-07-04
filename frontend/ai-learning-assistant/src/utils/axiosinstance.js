@@ -36,7 +36,19 @@ axiosInstance.interceptors.response.use(
     },
     (error) => {
         if (error.response) {
-            if (error.response.status === 500) {
+            if (error.response.status === 401) {
+                const isAuthRequest = error.config && error.config.url && (
+                    error.config.url.includes("/api/auth/login") || 
+                    error.config.url.includes("/api/auth/register")
+                );
+                
+                if (!isAuthRequest) {
+                    // Clear expired/invalid local session
+                    localStorage.removeItem("token");
+                    localStorage.removeItem("user");
+                    window.location.href = "/login";
+                }
+            } else if (error.response.status === 500) {
                 console.error("Server error. Please try again later.");
             }
         } else if (error.code === "ECONNABORTED") {
