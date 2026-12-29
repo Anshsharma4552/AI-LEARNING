@@ -21,7 +21,11 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
-connectDB();
+// Local dev keeps classic behavior (exit if MongoDB isn't running locally).
+// On Vercel, connections are established/cached per invocation via middleware below.
+if (!process.env.VERCEL) {
+  connectDB().catch(() => process.exit(1));
+}
 
 const allowedOrigins = [
   "http://localhost:5173",
@@ -34,7 +38,12 @@ const allowedOrigins = [
 ];
 
 if (process.env.FRONTEND_URL) {
-  allowedOrigins.push(process.env.FRONTEND_URL.replace(/\/$/, ""));
+  process.env.FRONTEND_URL.split(",").forEach((url) => {
+    const cleaned = url.trim().replace(/\/$/, "");
+    if (cleaned && !allowedOrigins.includes(cleaned)) {
+      allowedOrigins.push(cleaned);
+    }
+  });
 }
 
 app.use(
@@ -44,7 +53,12 @@ app.use(
 
       const cleanOrigin = origin.replace(/\/$/, "");
 
-      if (allowedOrigins.includes(cleanOrigin)) {
+      // Allow Vercel preview deployments of the frontend project too
+      const isFrontendPreview = /^https:\/\/ai-learning-mauve[a-z0-9-]*\.vercel\.app$/.test(
+        cleanOrigin
+      );
+
+      if (allowedOrigins.includes(cleanOrigin) || isFrontendPreview) {
         return callback(null, true);
       }
 
@@ -56,15 +70,28 @@ app.use(
   })
 );
 
-app.options(/.*/, cors());
-
 app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
+// Legacy local static files (kept for older local documents only)
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.get("/", (req, res) => {
   res.status(200).send("API is running...");
+});
+
+// Ensure MongoDB is connected before handling any /api request (works in serverless)
+app.use("/api", async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Database connection failed. Please check MONGO_URI configuration.",
+      error: error.message,
+    });
+  }
 });
 
 app.use("/api/auth", authRoutes);
@@ -85,10 +112,15 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 8000;
 
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-});
+// On Vercel, the platform invokes the exported app handler instead of listening.
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}`);
+  });
+}
 
 process.on("unhandledRejection", (error) => {
   console.error(`Unhandled Rejection: ${error.message}`);
 });
+
+export default app;

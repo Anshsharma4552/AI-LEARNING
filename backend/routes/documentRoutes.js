@@ -4,6 +4,7 @@ import {
     uploadDocument,
     getDocuments,
     getDocument,
+    getDocumentFile,
     deleteDocument
 } from '../controllers/documentController.js';
 
@@ -12,6 +13,9 @@ import protect from '../middleware/auth.js';
 import upload from "../config/multer.js"
 
 const router=express.Router()
+
+// Public PDF streaming endpoint (loaded by browser iframe without Bearer headers)
+router.get('/file/:id', getDocumentFile);
 
 router.use(protect);
 

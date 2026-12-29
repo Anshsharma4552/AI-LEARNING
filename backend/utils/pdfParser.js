@@ -1,17 +1,12 @@
 import fs from "fs/promises";
 import { PDFParse } from "pdf-parse";
 
-export const extractTextFromPDF = async (filePath) => {
+export const extractTextFromBuffer = async (buffer) => {
+  let parser;
+
   try {
-    const dataBuffer = await fs.readFile(filePath);
-
-    const parser = new PDFParse({
-      data: dataBuffer,
-    });
-
+    parser = new PDFParse({ data: buffer });
     const result = await parser.getText();
-
-    await parser.destroy();
 
     return {
       text: result.text || "",
@@ -21,5 +16,14 @@ export const extractTextFromPDF = async (filePath) => {
   } catch (error) {
     console.error("PDF parsing error full:", error);
     throw error;
+  } finally {
+    if (parser) {
+      await parser.destroy().catch(() => {});
+    }
   }
+};
+
+export const extractTextFromPDF = async (filePath) => {
+  const dataBuffer = await fs.readFile(filePath);
+  return extractTextFromBuffer(dataBuffer);
 };

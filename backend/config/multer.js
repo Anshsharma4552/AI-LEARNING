@@ -1,41 +1,30 @@
 import multer from "multer";
-import path from 'path';
-import { fileURLToPath } from "url";
-import fs from 'fs';
 
-const __filename=fileURLToPath(import.meta.url);
-const __dirname=path.dirname(__filename);
+// Use in-memory storage: Vercel's filesystem is read-only at runtime,
+// so uploaded PDFs are parsed from buffer and stored in MongoDB.
+const storage = multer.memoryStorage();
 
-const uploadDir=path.join(__dirname,'../uploads/documents');
-if(!fs.existsSync(uploadDir)){
-    fs.mkdirSync(uploadDir,{ recursive:true });
-}
+const fileFilter = (req, file, cb) => {
+  const isPdfMime = file.mimetype === "application/pdf";
+  const isPdfExt = file.originalname?.toLowerCase().endsWith(".pdf");
 
-const storage=multer.diskStorage({
-    destination:(req,file,cb)=>{
-        cb(null,uploadDir)
-    },
-    filename:(req,file,cb)=>{
-        const uniqueSuffix=Date.now()+'-'+Math.round(Math.random()*1E9);
-        cb(null,`${uniqueSuffix}-${file.originalname}`)
-    }
-})
+  if (isPdfMime || (isPdfExt && file.mimetype === "application/octet-stream")) {
+    cb(null, true);
+  } else {
+    cb(new Error("Only PDF files are allowed"), false);
+  }
+};
 
-const  fileFilter=(req,file,cb)=>{
-    if(file.mimetype==='application/pdf'){
-        cb(null,true)
-    }else{
-        cb(new Error('Only PDF files are allowed'),false)
-    }
-}
+// Vercel serverless functions cap request bodies at ~4.5MB at the platform level.
+const defaultLimit = process.env.VERCEL ? 4 * 1024 * 1024 : 10 * 1024 * 1024;
+const maxFileSize = parseInt(process.env.MAX_FILE_SIZE, 10) || defaultLimit;
 
-const upload=multer({
-    storage:storage,
-    fileFilter:fileFilter,
-    limits:{
-        fileSize:parseInt(process.env.MAX_FILE_SIZE) || 10485760
-    }
-})
-
+const upload = multer({
+  storage,
+  fileFilter,
+  limits: {
+    fileSize: maxFileSize,
+  },
+});
 
 export default upload;

@@ -1,7 +1,9 @@
 import Document from "../models/Document.js";
+import DocumentFile from "../models/DocumentFile.js";
 import Flashcard from "../models/Flashcard.js";
 import Quiz from "../models/Quiz.js";
-import { extractTextFromPDF } from "../utils/pdfParser.js";
+import ChatHistory from "../models/ChatHistory.js";
+import { extractTextFromBuffer } from "../utils/pdfParser.js";
 import { chunkText } from "../utils/testChunker.js";
 import fs from "fs/promises";
 import mongoose from "mongoose";
@@ -9,65 +11,47 @@ import path from "path";
 
 export const uploadDocument = async (req, res, next) => {
   try {
-    if (!req.file) {
+    if (!req.file || !req.file.buffer) {
       return res.status(400).json({
         success: false,
         error: "Please upload a PDF file",
+        message: "Please upload a PDF file",
       });
     }
 
-    const { title } = req.body;
+    const title = req.body.title?.trim();
 
     if (!title) {
-      await fs.unlink(req.file.path).catch(() => {});
       return res.status(400).json({
         success: false,
         error: "Please provide a document title",
+        message: "Please provide a document title",
       });
     }
 
-    const baseUrl = `http://localhost:${process.env.PORT || 8000}`;
-    const fileUrl = `${baseUrl}/uploads/documents/${req.file.filename}`;
-
-    const document = await Document.create({
-      userId: req.user._id,
-      title,
-      fileName: req.file.originalname,
-      filePath: fileUrl,
-      fileSize: req.file.size,
-      status: "processing",
-    });
-
-    processPDF(document._id, req.file.path).catch((err) => {
-      console.error("PDF processing error:", err);
-    });
-
-    res.status(201).json({
-      success: true,
-      data: document,
-      message: "Document uploaded successfully. Processing in progress.",
-    });
-  } catch (error) {
-    if (req.file) {
-      await fs.unlink(req.file.path).catch(() => {});
+    // Parse and chunk synchronously so processing finishes reliably on serverless
+    let text = "";
+    try {
+      const extracted = await extractTextFromBuffer(req.file.buffer);
+      text = extracted.text || "";
+    } catch (parseError) {
+      console.error("PDF parse failed:", parseError.message);
+      return res.status(400).json({
+        success: false,
+        error: "Could not read this PDF file. Please make sure it is not corrupted or password-protected.",
+        message: "Could not read this PDF file. Please make sure it is not corrupted or password-protected.",
+      });
     }
-    next(error);
-  }
-};
 
-const processPDF = async (documentId, filePath) => {
-  try {
-    const { text } = await extractTextFromPDF(filePath);
-
-    console.log("EXTRACTED TEXT LENGTH:", text.length);
-    console.log("EXTRACTED TEXT PREVIEW:", text.slice(0, 300));
-
-    if (!text || text.trim().length === 0) {
-      throw new Error("No text extracted from PDF");
+    if (!text.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: "No readable text found in this PDF. Scanned image-only PDFs are not supported.",
+        message: "No readable text found in this PDF. Scanned image-only PDFs are not supported.",
+      });
     }
 
     const rawChunks = chunkText(text, 500, 50);
-
     const chunks = rawChunks
       .map((chunk, index) => ({
         contents: chunk.content || chunk.contents || "",
@@ -76,32 +60,111 @@ const processPDF = async (documentId, filePath) => {
       }))
       .filter((chunk) => chunk.contents.trim().length > 0);
 
-    console.log("CHUNKS CREATED:", chunks.length);
-    console.log("FIRST CHUNK:", chunks[0]);
-
     if (chunks.length === 0) {
-      throw new Error("No valid chunks created");
+      return res.status(400).json({
+        success: false,
+        error: "Could not create text chunks from this PDF.",
+        message: "Could not create text chunks from this PDF.",
+      });
     }
 
-    await Document.findByIdAndUpdate(
-      documentId,
-      {
-        extractedText: text,
-        chunks,
-        status: "ready",
-      },
-      { runValidators: true }
-    );
+    const documentId = new mongoose.Types.ObjectId();
+    // Served by the backend itself from MongoDB so it works on Vercel too
+    const fileUrl = `/api/documents/file/${documentId}`;
 
-    console.log(`Document ${documentId} processed successfully`);
-  } catch (error) {
-    console.error(`Error processing document ${documentId}:`, error);
-
-    await Document.findByIdAndUpdate(documentId, {
-      extractedText: "",
-      chunks: [],
-      status: "failed",
+    const document = await Document.create({
+      _id: documentId,
+      userId: req.user._id,
+      title,
+      fileName: req.file.originalname,
+      filePath: fileUrl,
+      fileSize: req.file.size,
+      extractedText: text,
+      chunks,
+      status: "ready",
     });
+
+    try {
+      await DocumentFile.create({
+        documentId: document._id,
+        data: req.file.buffer,
+        contentType: "application/pdf",
+      });
+    } catch (fileError) {
+      // Roll back metadata if storing the PDF binary fails
+      await Document.deleteOne({ _id: document._id }).catch(() => {});
+      throw fileError;
+    }
+
+    const documentData = document.toObject();
+    delete documentData.extractedText;
+    delete documentData.chunks;
+
+    res.status(201).json({
+      success: true,
+      data: documentData,
+      message: "Document uploaded and processed successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Streams the PDF binary from MongoDB for the in-app iframe viewer / new tab.
+// (Kept accessible like the previous public static /uploads URLs so iframes work.)
+export const getDocumentFile = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid document ID",
+      });
+    }
+
+    const fileDoc = await DocumentFile.findOne({ documentId: id });
+
+    if (!fileDoc || !fileDoc.data) {
+      return res.status(404).json({
+        success: false,
+        message: "PDF file not found. Legacy documents may only be available locally.",
+      });
+    }
+
+    const buffer = fileDoc.data;
+    const total = buffer.length;
+
+    res.setHeader("Content-Type", fileDoc.contentType || "application/pdf");
+    res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("Content-Disposition", 'inline; filename="document.pdf"');
+    res.setHeader("Cache-Control", "private, max-age=3600");
+
+    const rangeHeader = req.headers.range;
+    if (rangeHeader) {
+      const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+      if (match) {
+        const start = match[1] ? parseInt(match[1], 10) : 0;
+        let end = match[2] ? parseInt(match[2], 10) : total - 1;
+
+        if (Number.isNaN(start) || start >= total || start > end) {
+          res.status(416).setHeader("Content-Range", `bytes */${total}`).end();
+          return;
+        }
+
+        end = Math.min(end, total - 1);
+        res.status(206);
+        res.setHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+        res.setHeader("Content-Length", end - start + 1);
+        res.end(buffer.subarray(start, end + 1));
+        return;
+      }
+    }
+
+    res.status(200).setHeader("Content-Length", total);
+    res.end(buffer);
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -163,8 +226,6 @@ export const getDocuments = async (req, res, next) => {
 export const getDocument = async (req, res, next) => {
   try {
     const { id } = req.params;
-
-    console.log("GET DOCUMENT ID:", id);
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
@@ -234,19 +295,32 @@ export const deleteDocument = async (req, res, next) => {
       });
     }
 
-    const localFilePath = document.filePath?.includes("/uploads/")
-      ? path.join(
-          process.cwd(),
-          "uploads",
-          document.filePath.split("/uploads/")[1]
-        )
-      : null;
-
-    if (localFilePath) {
-      await fs.unlink(localFilePath).catch(() => {});
+    // Clean up legacy local disk uploads (pre-MongoDB storage), if present
+    if (document.filePath && document.filePath.includes("/uploads/documents/")) {
+      try {
+        const relativeName = document.filePath.split("/uploads/documents/")[1];
+        if (relativeName && !relativeName.includes("..")) {
+          const legacyPath = path.join(
+            process.cwd(),
+            "uploads",
+            "documents",
+            relativeName
+          );
+          await fs.unlink(legacyPath).catch(() => {});
+        }
+      } catch {
+        // Ignore legacy file cleanup errors
+      }
     }
 
-    await document.deleteOne();
+    // Cascade delete related data so no orphaned files/quizzes/flashcards remain
+    await Promise.all([
+      DocumentFile.deleteMany({ documentId: document._id }),
+      Flashcard.deleteMany({ documentId: document._id, userId: req.user._id }),
+      Quiz.deleteMany({ documentId: document._id, userId: req.user._id }),
+      ChatHistory.deleteMany({ documentId: document._id, userId: req.user._id }),
+      document.deleteOne(),
+    ]);
 
     res.status(200).json({
       success: true,

@@ -2,14 +2,9 @@ import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
 
 dotenv.config();
-console.log("GEMINI KEY LOADED:", process.env.GEMINI_API_KEY?.slice(0, 8));
-if (!process.env.GEMINI_API_KEY) {
-  console.error("FATAL ERROR: GEMINI_API_KEY is not set.");
-  process.exit(1);
-}
 
 const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
+  apiKey: process.env.GEMINI_API_KEY || "missing-gemini-api-key",
 });
 
 const MODEL = "gemini-2.5-flash";
@@ -29,6 +24,10 @@ const getErrorMessage = (error, fallback) => {
 };
 
 const generateWithRetry = async (prompt, retries = 3) => {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error("GEMINI_API_KEY is not configured on the server.");
+  }
+
   let lastError;
 
   for (let attempt = 1; attempt <= retries; attempt++) {
